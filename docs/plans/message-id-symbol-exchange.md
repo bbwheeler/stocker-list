@@ -41,13 +41,13 @@ Standard library only; no new dependencies.
 |---|---|---|---|
 | `internal/rabbitmq/producer.go` | new helper `stockMessageID` | does not exist | Add a helper that formats `(Symbol, Exchange)` into one string. |
 | `internal/rabbitmq/producer.go` | `PublishStockUpdate`, `amqp.Publishing{...}` (line 166) | `MessageId: msg.Symbol` | `MessageId: stockMessageID(msg)`. |
-| `internal/rabbitmq/producer_test.go` | `TestPublishMessageMetadata` (lines 440-441) | asserts `pub.MessageId == "AC"` | Assert the composite value (via the shared helper, so producer and test agree). |
+| `internal/rabbitmq/producer_test.go` | `TestPublishMessageMetadata` (lines 440-441) | asserts `pub.MessageId == "AC"` | Assert the composite wire value `"AC:TSX"` via a literal string. |
 | `internal/rabbitmq/integration_test.go` | `TestProducerIntegration` (lines 108-109) | asserts `delivery.MessageId == "AC"` | Assert the composite wire value `"AC:TSX"` (test message is `{Symbol:"AC", Exchange:"TSX"}`). |
 | `README.md` | line 38 | "The stock symbol rides as the `MessageId`" | State that the `(symbol, exchange)` identity rides as the `MessageId`. |
 | `docs/design-kubernetes-deployment.md` | lines 104-105 | "`MessageId` is the stock symbol ... upsert/dedupe by symbol" | "`MessageId` is the `(symbol, exchange)` identity ... upsert/dedupe by `(symbol, exchange)`". |
 | `docs/design-kubernetes-deployment.md` | line 284 | failure-semantics row "consumers upsert by symbol" | "consumers upsert by `(symbol, exchange)`". |
 | `docs/plan-kubernetes-deployment.md` | lines 1317-1319 | smoke-test expects "a symbol message ID" | Expect "a `(symbol, exchange)` message ID". |
-| `design.md` | after line 15 | message contract never mentions `MessageId` | Add one sentence defining `MessageId` as the `(symbol, exchange)` identity. |
+| `design.md` | after line 15 (blank line) | message contract never mentions `MessageId` | Add one sentence defining `MessageId` as the `(symbol, exchange)` identity. |
 
 ## Proposed Fix
 
@@ -105,7 +105,7 @@ Everything else in the `amqp.Publishing` literal is unchanged.
 
 | Test | File | Before | After |
 |---|---|---|---|
-| `TestPublishMessageMetadata` | `internal/rabbitmq/producer_test.go` (in-package `rabbitmq`) | `pub.MessageId == "AC"` | `pub.MessageId == stockMessageID(msg)` (helper call, so producer and test share one source of truth). For `testMessage()` (`{AC, TSX}`) this is `AC:TSX`. |
+| `TestPublishMessageMetadata` | `internal/rabbitmq/producer_test.go` (in-package `rabbitmq`) | `pub.MessageId == "AC"` | `pub.MessageId == "AC:TSX"` (literal string, matching the `{AC, TSX}` test input). |
 | `TestProducerIntegration` | `internal/rabbitmq/integration_test.go` (external `rabbitmq_test`) | `delivery.MessageId == "AC"` | `delivery.MessageId == "AC:TSX"` (the helper is unexported, so the external test asserts the literal wire value for the same `{AC, TSX}` message). |
 
 All other assertions in both tests (routing key, content type, delivery mode, `Type`,
@@ -158,22 +158,21 @@ unexported; the build, `gofmt`, and `go vet` are clean.
 
 1. In `TestPublishMessageMetadata`, replace the block at lines 440-441:
 
-   ```go
-   if pub.MessageId != "AC" {
-       t.Errorf("MessageId = %q, want %q", pub.MessageId, "AC")
-   }
-   ```
+    ```go
+    if pub.MessageId != "AC" {
+        t.Errorf("MessageId = %q, want %q", pub.MessageId, "AC")
+    }
+    ```
 
-   with:
+    with:
 
-   ```go
-   if pub.MessageId != stockMessageID(msg) {
-       t.Errorf("MessageId = %q, want %q", pub.MessageId, stockMessageID(msg))
-   }
-   ```
+    ```go
+    if pub.MessageId != "AC:TSX" {
+        t.Errorf("MessageId = %q, want %q", pub.MessageId, "AC:TSX")
+    }
+    ```
 
-   (`msg` is the `testMessage()` value defined at line 409 in this test; `stockMessageID` is
-   reachable because this file is `package rabbitmq`.)
+    (`testMessage()` at line 167 returns `{Symbol: "AC", Exchange: "TSX"}`, so the wire value is `AC:TSX`.)
 
 **Verify:**
 
@@ -183,7 +182,7 @@ go test ./internal/rabbitmq -run TestPublishMessageMetadata -count=1
 ```
 
 **Done when:** `TestPublishMessageMetadata` passes and asserts the composite `MessageId`
-(`AC:TSX`) via the shared helper.
+(`AC:TSX`) via a literal string.
 
 ---
 
@@ -196,23 +195,23 @@ go test ./internal/rabbitmq -run TestPublishMessageMetadata -count=1
 
 1. In `TestProducerIntegration`, replace the block at lines 108-109:
 
-   ```go
-   if delivery.MessageId != "AC" {
-       t.Errorf("MessageId = %q, want %q", delivery.MessageId, "AC")
-   }
-   ```
+    ```go
+    if delivery.MessageId != "AC" {
+        t.Errorf("MessageId = %q, want %q", delivery.MessageId, "AC")
+    }
+    ```
 
-   with:
+    with:
 
-   ```go
-   if delivery.MessageId != "AC:TSX" {
-       t.Errorf("MessageId = %q, want %q", delivery.MessageId, "AC:TSX")
-   }
-   ```
+    ```go
+    if delivery.MessageId != "AC:TSX" {
+        t.Errorf("MessageId = %q, want %q", delivery.MessageId, "AC:TSX")
+    }
+    ```
 
-   The test message is `&stockstorev1.Stock{Symbol: "AC", Exchange: "TSX"}` (line 81), so the
-   expected composite wire value is `AC:TSX`. This file is `package rabbitmq_test`, so it
-   asserts the literal value rather than calling the unexported helper.
+    The test message is `&stockstorev1.Stock{Symbol: "AC", Exchange: "TSX"}` (line 81), so the
+    expected composite wire value is `AC:TSX`. This file is `package rabbitmq_test`, so it
+    asserts the literal value rather than calling the unexported helper.
 
 **Verify:**
 
@@ -239,14 +238,14 @@ against a broker) asserts the composite `MessageId`.
 
 1. In the RabbitMQ bullet at line 38, change:
 
-   > The stock symbol rides as the `MessageId` (plus `symbol`/`exchange` headers)
+    > The stock symbol rides as the `MessageId` (plus `symbol`/`exchange` headers)
 
-   to:
+    to:
 
-   > The `(symbol, exchange)` identity rides as the `MessageId` (plus `symbol`/`exchange`
-   > headers)
+    > The `(symbol, exchange)` identity rides as the `MessageId` (plus `symbol`/`exchange`
+    > headers)
 
-   Keep the rest of the sentence intact.
+    Keep the rest of the sentence intact.
 
 **Verify:**
 
@@ -269,21 +268,21 @@ git diff --stat
 
 1. At lines 104-105, change:
 
-   > `MessageId` is the stock symbol and the body is deterministic for a given
-   > symbol/exchange pair, so consumers should **upsert/dedupe by symbol**.
+    > `MessageId` is the stock symbol and the body is deterministic for a given
+    > symbol/exchange pair, so consumers should **upsert/dedupe by symbol**.
 
-   to:
+    to:
 
-   > `MessageId` is the `(symbol, exchange)` identity and the body is deterministic for a
-   > given symbol/exchange pair, so consumers should **upsert/dedupe by `(symbol, exchange)`**.
+    > `MessageId` is the `(symbol, exchange)` identity and the body is deterministic for a
+    > given symbol/exchange pair, so consumers should **upsert/dedupe by `(symbol, exchange)`**.
 
 2. At line 284 (failure-semantics table), change:
 
-   > At-least-once delivery; consumers upsert by symbol
+    > At-least-once delivery; consumers upsert by symbol
 
-   to:
+    to:
 
-   > At-least-once delivery; consumers upsert by `(symbol, exchange)`
+    > At-least-once delivery; consumers upsert by `(symbol, exchange)`
 
 **Verify:**
 
@@ -305,13 +304,13 @@ grep -n "upsert/dedupe\|upsert by symbol\|MessageId" docs/design-kubernetes-depl
 
 1. At lines 1317-1319, change:
 
-   > Expected: at least one message body (protobuf) with `stock.update.v1` type and
-   > a symbol message ID.
+    > Expected: at least one message body (protobuf) with `stock.update.v1` type and
+    > a symbol message ID.
 
-   to:
+    to:
 
-   > Expected: at least one message body (protobuf) with `stock.update.v1` type and
-   > a `(symbol, exchange)` message ID.
+    > Expected: at least one message body (protobuf) with `stock.update.v1` type and
+    > a `(symbol, exchange)` message ID.
 
 **Verify:**
 
@@ -330,12 +329,12 @@ grep -n "message ID" docs/plan-kubernetes-deployment.md
 
 **Do:**
 
-1. In the `## RabbitMQ` section, after the paragraph that describes the `Symbol`/`Exchange`
-   payload and headers (line 15), add one sentence defining `MessageId`:
+1. In the `## RabbitMQ` section, after the blank line following the paragraph that
+   describes the `Symbol`/`Exchange` payload and headers (line 15), add one sentence:
 
-   > The AMQP `MessageId` is set to the stock's `(symbol, exchange)` identity (joined as
-   > `SYMBOL:EXCHANGE`, e.g. `AC:TSX`), so consumers can dedupe or upsert on a unique key
-   > rather than the symbol alone.
+    > The AMQP `MessageId` is set to the stock's `(symbol, exchange)` identity (joined as
+    > `SYMBOL:EXCHANGE`, e.g. `AC:TSX`), so consumers can dedupe or upsert on a unique key
+    > rather than the symbol alone.
 
 **Verify:**
 
@@ -355,35 +354,35 @@ grep -n "MessageId" design.md
 
 1. Run the full gate:
 
-   ```
-   gofmt -l cmd internal
-   go build ./...
-   go vet ./...
-   go test ./... -count=1
-   ```
+    ```
+    gofmt -l cmd internal
+    go build ./...
+    go vet ./...
+    go test ./... -count=1
+    ```
 
-   Expected: `gofmt -l cmd internal` prints nothing; build and vet are clean; all tests pass.
+    Expected: `gofmt -l cmd internal` prints nothing; build and vet are clean; all tests pass.
 
 2. Run the targeted tests explicitly:
 
-   ```
-   go test ./internal/rabbitmq -run 'TestPublishMessageMetadata|TestProducerIntegration' -count=1 -v
-   ```
+    ```
+    go test ./internal/rabbitmq -run 'TestPublishMessageMetadata|TestProducerIntegration' -count=1 -v
+    ```
 
-   Expected: `TestPublishMessageMetadata` passes with `MessageId` `AC:TSX`;
-   `TestProducerIntegration` skips (no broker) or passes.
+    Expected: `TestPublishMessageMetadata` passes with `MessageId` `AC:TSX`;
+    `TestProducerIntegration` skips (no broker) or passes.
 
 3. Commit only the changed files:
 
-   ```
-   git add internal/rabbitmq/producer.go internal/rabbitmq/producer_test.go \
-           internal/rabbitmq/integration_test.go \
-           README.md design.md \
-           docs/design-kubernetes-deployment.md docs/plan-kubernetes-deployment.md
-   git commit -m "fix: encode (symbol, exchange) in AMQP MessageId"
-   ```
+    ```
+    git add internal/rabbitmq/producer.go internal/rabbitmq/producer_test.go \
+            internal/rabbitmq/integration_test.go \
+            README.md design.md \
+            docs/design-kubernetes-deployment.md docs/plan-kubernetes-deployment.md
+    git commit -m "fix: encode (symbol, exchange) in AMQP MessageId"
+    ```
 
-   Do **not** push.
+    Do **not** push.
 
 **Verify:** `git status --short` is clean; `go test ./... -count=1` still passes;
 `git log -1 --oneline` shows the commit.
