@@ -35,8 +35,9 @@ msg := &stockstorev1.Stock{
 - **Exchange/routing key:** the producer declares the durable exchange named by
   `RABBITMQ_EXCHANGE` (default `stock.update`) of type `RABBITMQ_EXCHANGE_TYPE` (default
   `topic`) and publishes every message with the routing key `RABBITMQ_ROUTING_KEY`
-  (default `stock.update.v1`). The stock symbol rides as the `MessageId` (plus
-  `symbol`/`exchange` headers); the exchange is the only thing the publisher declares —
+  (default `stock.update.v1`). The `(symbol, exchange)` identity rides as the
+  `MessageId` in the format `SYMBOL:EXCHANGE` (e.g. `AC:TSX`), plus
+  `symbol`/`exchange` headers; the exchange is the only thing the publisher declares —
   consumers own their queues, bindings, and routing on their side.
 - **Persistent delivery:** every message is published with persistent delivery mode, so it
   survives a broker restart when the consumer's queue is durable.

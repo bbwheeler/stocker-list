@@ -437,8 +437,8 @@ func TestPublishMessageMetadata(t *testing.T) {
 	if pub.DeliveryMode != amqp.Persistent {
 		t.Errorf("DeliveryMode = %d, want %d", pub.DeliveryMode, amqp.Persistent)
 	}
-	if pub.MessageId != "AC" {
-		t.Errorf("MessageId = %q, want %q", pub.MessageId, "AC")
+	if pub.MessageId != "AC:TSX" {
+		t.Errorf("MessageId = %q, want %q", pub.MessageId, "AC:TSX")
 	}
 	if pub.Type != StockUpdateMessageType {
 		t.Errorf("Type = %q, want %q", pub.Type, StockUpdateMessageType)
