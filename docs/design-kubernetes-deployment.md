@@ -101,8 +101,9 @@ no shell loop, no sleep, and no in-process timer.
   process keeps no state between runs.
 - The publisher declares only the durable exchange. It never declares queues
   or bindings; consumers own those.
-- `MessageId` is the stock symbol and the body is deterministic for a given
-  symbol/exchange pair, so consumers should **upsert/dedupe by symbol**.
+- `MessageId` is the composite `(symbol, exchange)` identity in the format
+  `SYMBOL:EXCHANGE` (e.g. `AC:TSX`) and the body is deterministic for a given
+  symbol/exchange pair, so consumers should **upsert/dedupe by `(symbol, exchange)`**.
 - Delivery is at-least-once. Publisher confirms are enabled and a failed
   publish is retried once by the producer; a retry can duplicate a message
   whose original confirm was lost.
@@ -281,7 +282,7 @@ cadence control:
 | Initial broker connection fails | No internal retry on the first dial; the error is returned | `1` | Retried once by `backoffLimit`, then Failed |
 | Run exceeds 10 minutes | `activeDeadlineSeconds` terminates the Pod | terminated | Failed; no further retry in that Job |
 | `SIGTERM` / context cancellation | `RunOnce` returns the context error; an interrupted run is not reported as success | `1` | Failed/terminated |
-| Duplicate publish on retry | At-least-once delivery; consumers upsert by symbol | n/a | Consumers must be idempotent |
+| Duplicate publish on retry | At-least-once delivery; consumers upsert by (symbol, exchange) | n/a | Consumers must be idempotent |
 
 A run where **every** provider fails exits `0` because per-provider failures
 are explicitly tolerated. This is a known limitation: monitoring should alert

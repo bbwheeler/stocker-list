@@ -105,8 +105,8 @@ func TestProducerIntegration(t *testing.T) {
 	if delivery.DeliveryMode != amqp.Persistent {
 		t.Errorf("DeliveryMode = %d, want %d", delivery.DeliveryMode, amqp.Persistent)
 	}
-	if delivery.MessageId != "AC" {
-		t.Errorf("MessageId = %q, want %q", delivery.MessageId, "AC")
+	if delivery.MessageId != "AC:TSX" {
+		t.Errorf("MessageId = %q, want %q", delivery.MessageId, "AC:TSX")
 	}
 	if delivery.Type != rabbitmq.StockUpdateMessageType {
 		t.Errorf("Type = %q, want %q", delivery.Type, rabbitmq.StockUpdateMessageType)

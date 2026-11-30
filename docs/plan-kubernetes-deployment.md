@@ -1315,8 +1315,8 @@ rabbitmqadmin -H <broker-host> -u stocker -p '<password>' \
 ```
 
 Expected: at least one message body (protobuf) with `stock.update.v1` type and
-a symbol message ID. If a downstream consumer is running, its logs are an
-equivalent check.
+a `(symbol, exchange)` message ID in the format `SYMBOL:EXCHANGE` (e.g. `AC:TSX`).
+If a downstream consumer is running, its logs are an equivalent check.
 
 ### 14c. Schedule and policy
 

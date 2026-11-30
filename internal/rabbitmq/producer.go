@@ -122,6 +122,14 @@ func NewProducer(cfg *config.Config, log *slog.Logger) (*Producer, error) {
 	return p, nil
 }
 
+// stockMessageID returns the AMQP MessageId for a stock update. A stock's unique
+// identity is the (symbol, exchange) pair, so the MessageId encodes both, joined
+// with ':' (e.g. "AC:TSX"). The separator cannot appear in a ticker or exchange
+// code, so the value round-trips.
+func stockMessageID(s *stockstorev1.Stock) string {
+	return fmt.Sprintf("%s:%s", s.Symbol, s.Exchange)
+}
+
 // redactURLError strips the AMQP URI from a ParseURI error. ParseURI failures
 // on the URI itself are wrapped in *url.Error, whose message embeds the full
 // URI including credentials; only the inner reason is safe to log.
@@ -163,7 +171,7 @@ func (p *Producer) PublishStockUpdate(ctx context.Context, msg *stockstorev1.Sto
 	publishing := amqp.Publishing{
 		ContentType:  "application/x-protobuf",
 		DeliveryMode: amqp.Persistent,
-		MessageId:    msg.Symbol,
+		MessageId:    stockMessageID(msg),
 		Type:         StockUpdateMessageType,
 		Timestamp:    time.Now().UTC(),
 		Headers: amqp.Table{
